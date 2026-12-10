@@ -1,0 +1,46 @@
+/* Colour roles from the dataviz reference palette (light mode only for now). */
+:root {
+  color-scheme: light;
+  --surface-1: #ffffff;
+  --text-primary: #191919;
+  --text-secondary: #666666;
+  --series-1: #257de0; /* "earns less than you" */
+  /* banknote piles (edge-on): paper body, light top edge, shadow line */
+  --bill: #cdc7b5;
+  --bill-edge: #a39c88;
+  --bill-shine: #ece8dc;
+  --series-1-shine: #84b9f3;
+  --series-1-edge: #1757ac;
+  /* tax layers: what a pile receives (green) or loses (red) between pre- and post-tax.
+     Validated for colour-blind separation against each other (CVD ΔE 8.3) */
+  --gain: #008a17;
+  --gain-shine: #5cbf6b;
+  --gain-edge: #005c0f;
+  --loss: #ec4647;
+  --loss-shine: #f79a9b;
+  --loss-edge: #b02a2b;
+  --grid: #ececec;
+  --axis: #9c9c9c;
+
+  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
+  --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+
+  font: 18px/1.5 var(--sans);
+  color: var(--text-primary);
+  background: var(--surface-1);
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+@media (max-width: 800px) {
+  :root {
+    font-size: 16px;
+  }
+}

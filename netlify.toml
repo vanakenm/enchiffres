@@ -1,0 +1,14 @@
+# Netlify: static build. If this folder is not the root of the Git repository,
+# set "Base directory" to the folder containing this file in the Netlify UI.
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "24"
+
+# Hashed assets never change: cache them for a year. HTML stays revalidated (Netlify default).
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
