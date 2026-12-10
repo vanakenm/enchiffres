@@ -125,13 +125,14 @@
   const x = $derived(scaleLinear().domain(domain).range([0, iw]))
   const y = $derived(scaleLinear().domain([0, yMax]).range([ih, 0]))
   const yTicks = $derived(y.ticks(4))
-  const xTicks = $derived(x.ticks(10))
+  const xTicks = $derived(x.ticks(Math.max(2, Math.min(10, Math.floor(iw / 80)))))
 
   // ---- other animation state ----------------------------------------------
   const hero = new Tween(0, { duration: 1600, easing: cubicOut })
   const grow = new Tween(0, { duration: 1600, easing: linear })
   const fill = new Tween(0, { duration: 2200, easing: cubicOut })
   const headcount = new Tween(0, { duration: 1400, easing: cubicOut })
+  const groupAverage = new Tween(0, { duration: 1400, easing: cubicOut })
   const concept = new Tween(1, { duration: 2000, easing: linear }) // 0 = pre-tax, 1 = post-tax
 
   const rank = $derived(rankOf(income))
@@ -144,6 +145,8 @@
     concept.target = PRE_TAX.includes(scene) ? 0 : 1
   })
   $effect(() => {
+    // average income of the whole group in view = the pile the previous level showed as its tail
+    if (ZOOM_LEVEL[scene]) groupAverage.target = levels[ZOOM_LEVEL[scene]].parentAverage
     if (ZOOM_LEVEL[scene]) headcount.target = levels[ZOOM_LEVEL[scene]].people
     else if (isBottom) headcount.target = tax.bottom10People
   })
@@ -450,8 +453,17 @@
       <p class="result-lead">par adulte et par mois, {year}</p>
     {:else if zoomLevel > 0}
       <p class="result-lead">{topLabel({ from: levels[zoomLevel].from, to: 100 })}</p>
-      <p class="result-number">≈&nbsp;{people(headcount.current)}</p>
-      <p class="result-lead">adultes · chaque pile ≈&nbsp;{people(levels[zoomLevel].peoplePerPile)}&nbsp;personnes</p>
+      <div class="figures">
+        <div>
+          <p class="result-number">≈&nbsp;{people(headcount.current)}</p>
+          <p class="result-lead">adultes</p>
+        </div>
+        <div>
+          <p class="result-number">{eur(groupAverage.current)}</p>
+          <p class="result-lead">par mois en moyenne, chacun</p>
+        </div>
+      </div>
+      <p class="result-note">Chaque pile ≈&nbsp;{people(levels[zoomLevel].peoplePerPile)}&nbsp;personnes</p>
     {:else if scene === 'result'}
       {#if hasIncome}
         <p class="result-lead">Votre revenu est supérieur à celui de</p>
@@ -662,6 +674,25 @@
   }
   .result-lead {
     font-size: 1.15rem;
+    color: var(--text-secondary);
+  }
+  /* zoom panel: head count and average income side by side */
+  .figures {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 2.5rem;
+    margin: 0.25rem 0 0.5rem;
+  }
+  .figures .result-number {
+    font-size: clamp(2rem, 4.6vw, 4.25rem);
+    white-space: nowrap;
+  }
+  /* keep clear of the tallest piles on the right */
+  .result:has(.figures) {
+    max-width: calc(75% - 52px);
+  }
+  .result-note {
+    font-size: 0.95rem;
     color: var(--text-secondary);
   }
   .result-number {
