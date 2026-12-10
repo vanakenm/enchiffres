@@ -47,6 +47,7 @@
 
 {#if pinned == null}
 <header class="intro">
+  <a class="home" href="/" aria-label="enchiffres.be, accueil"><img src="/logo.svg" alt="" width="45" height="30" /></a>
   <p class="kicker">Belgique · inégalités de revenus</p>
   <h1>Où vous situez-vous&nbsp;?</h1>
   <p class="dek">Comment le revenu se répartit entre les adultes en Belgique, et où se situe le vôtre.</p>
@@ -265,7 +266,7 @@
 </Scrolly>
 
 <footer class="outro">
-  <p><a href="/">← enchiffres.be</a></p>
+  <p><a class="home-link" href="/"><img src="/logo.svg" alt="" width="27" height="18" /> ← enchiffres.be</a></p>
   <p>
     Source&nbsp;: World Inequality Database (wid.world), revenu national par adulte avant impôts et après tous les
     impôts et transferts en espèces et en nature (revenu partagé à parts égales au sein du couple), {year}.
@@ -279,6 +280,17 @@
     display: grid;
     align-content: center;
     padding: 0 max(1.5rem, 8vw);
+  }
+  .home img {
+    display: block;
+    width: 45px;
+    height: auto;
+    margin-bottom: 1.2rem;
+  }
+  .home-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
   }
   .kicker {
     text-transform: uppercase;

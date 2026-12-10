@@ -1,6 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <!-- three stacked bills, edge-on, in the story's colours -->
-  <rect x="5" y="21" width="22" height="5" rx="1" fill="#cdc7b5" />
-  <rect x="7" y="14.5" width="22" height="5" rx="1" fill="#cdc7b5" />
-  <rect x="4" y="8" width="22" height="5" rx="1" fill="#257de0" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -60 420 420">
+  <rect x="0" y="200" width="120" height="100" fill="#000000" />
+  <rect x="150" y="100" width="120" height="200" fill="#FECB00" />
+  <rect x="300" y="0" width="120" height="300" fill="#ed2939" />
 </svg>

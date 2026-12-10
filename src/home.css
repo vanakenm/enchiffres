@@ -29,6 +29,19 @@ main {
   padding: 18vh 1.5rem 6rem;
 }
 
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  margin: 0;
+}
+
+.brand img {
+  display: block;
+  width: 66px;
+  height: auto;
+}
+
 .kicker {
   text-transform: uppercase;
   letter-spacing: 0.12em;
