@@ -10,6 +10,7 @@ export const int = locale.format(',.0f')
 export function money(v) {
   if (v === 0) return '0'
   if (v >= 1e6) return `${locale.format('.1~f')(v / 1e6)}\u00a0M€`
+  if (v < 10000) return eur(v) // "2 500 €": k€ would round small monthly amounts away
   return `${int(v / 1000)}\u00a0k€`
 }
 

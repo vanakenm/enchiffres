@@ -5,7 +5,7 @@
     intro        nothing yet (piles at zero)
     median       piles grow in (100 piles = 1% of adults); bottom half blue, top half paper
     mean         colour drains; average line and top-pile annotation appear
-    zoom1..3     zoom on the top: the last pile splits into 10 (0.1%, 0.01%, 0.001% of adults)
+    zoom1..3     zoom on the top: 10 piles that change height level to level (1%, 0.1%, 0.01% of adults)
   Partie 2 · Où vous vous situez
     input        whole population again, waiting for the reader's income
     result       piles fill blue left → right up to the reader's position
@@ -51,22 +51,25 @@
   const yBottom = niceMax(Math.max(...base.slice(0, 10).flatMap((d) => [d.pre, d.average])) * 1.6)
 
   // ---- zoom on the top ----------------------------------------------------
-  // One continuous tween: `zoom` goes 0 → 3, one unit per level. Within each unit, the first
-  // part zooms (the last pile widens to fill the view), the rest splits it into the next
-  // level's 10 piles. Scrolling back plays it in reverse. Widths and y max are interpolated
-  // geometrically, so each zoom feels like the same dive.
-  const ZOOM_PART = 0.55
+  // Every zoom level shows 10 piles in the same 10 slots. One continuous tween: `zoom` goes
+  // 0 → 3, one unit per level.
+  //  0 → 1: the full chart zooms in on its last 10 piles (90–100 %), then those 10 piles
+  //         change height into the top 1%'s 10 piles.
+  //  k → k+1: the 10 piles change height into the next level's 10 piles.
+  // Scrolling back plays it in reverse. Within a morph, piles move left to right (wave).
+  const ZOOM_PART = 0.45 // share of the 0 → 1 unit spent zooming in on the last 10 piles
   const zoom = new Tween(0, { duration: (a, b) => 2600 * Math.abs(b - a), easing: linear })
-  // Leaving the deep zoom for the full chart (e.g. on to part 2) is one move, not the dive
-  // played backwards: draw the full-chart piles at once and zoom out from where the view is.
-  const exit = new Tween(1, { duration: 2400, easing: cubicInOut })
-  let exitFrom = $state(0)
+  // Leaving the deep zoom for the full chart (e.g. on to part 2) is one move, not every level
+  // played backwards: morph straight back to the 90–100 % piles, then zoom out.
+  const EXIT_MORPH = 0.45
+  const exit = new Tween(1, { duration: 2600, easing: linear })
+  let exitFrom = $state(1)
   const exiting = $derived(exit.current < 1)
   $effect(() => {
     const target = ZOOM_LEVEL[scene] ?? 0
     untrack(() => {
       if (target === 0 && zoom.current > 1) {
-        exitFrom = phase.view
+        exitFrom = Math.round(zoom.current)
         zoom.set(0, { duration: 0 })
         exit.set(0, { duration: 0 })
         exit.target = 1
@@ -76,22 +79,32 @@
       }
     })
   })
-  const phase = $derived.by(() => {
-    if (exiting) return { shown: 0, view: exitFrom * (1 - exit.current), split: 1 }
-    const z = zoom.current
-    const k = Math.min(Math.floor(z), levels.length - 1)
-    const u = z - k
-    if (u < ZOOM_PART) return { shown: k, view: k + cubicInOut(u / ZOOM_PART), split: 1 }
-    return { shown: k + 1, view: k + 1, split: (u - ZOOM_PART) / (1 - ZOOM_PART) }
-  })
-  const shown = $derived(phase.shown) // the level whose piles are drawn
 
   const geo = (a, b, t) => a ** (1 - t) * b ** t
-  const interp = (arr, v) => {
-    const k = Math.min(Math.floor(v), arr.length - 2)
-    return geo(arr[k], arr[k + 1], v - k)
+  // the 10 slots of each level: level 0's last 10 piles (90–100 %), then each level's piles
+  const slotsOf = (L) => (L === 0 ? levels[0].piles.slice(-10) : levels[L].piles)
+  const slotFrom = (L) => (L === 0 ? 90 : levels[L].from)
+  /** full chart, zoomed in by t (0: all 100 piles, 1: the last 10) */
+  const view0 = (t) => ({ shown: 0, from: 100 - geo(100, 10, t), morph: null, yMax: yMaxOf[0] })
+  /** the 10 slots changing from level a's piles to level b's, m from 0 to 1 */
+  const morphOf = (a, b, m) => {
+    const shown = m < 0.5 ? a : b // which level's labels and tooltips apply
+    return { shown, from: slotFrom(shown), morph: { a, b, m }, yMax: geo(yMaxOf[a], yMaxOf[b], cubicInOut(m)) }
   }
-  const viewWidth = $derived(interp(levels.map((L) => L.width), phase.view))
+  const phase = $derived.by(() => {
+    if (exiting) {
+      const p = exit.current
+      return p < EXIT_MORPH
+        ? morphOf(exitFrom, 0, p / EXIT_MORPH)
+        : view0(1 - cubicInOut((p - EXIT_MORPH) / (1 - EXIT_MORPH)))
+    }
+    const z = zoom.current
+    if (z <= ZOOM_PART) return view0(cubicInOut(z / ZOOM_PART))
+    if (z < 1) return morphOf(0, 1, (z - ZOOM_PART) / (1 - ZOOM_PART))
+    const k = Math.min(Math.floor(z), levels.length - 2)
+    return morphOf(k, k + 1, z - k)
+  })
+  const shown = $derived(phase.shown) // the level whose piles are drawn
 
   // ---- zoom on the bottom 10% and y range outside the top zoom -------------
   const bottomZoom = new Tween(0, { duration: 1600, easing: cubicInOut })
@@ -102,9 +115,9 @@
   })
 
   const domain = $derived(
-    bottomZoom.current > 0 ? [0, geo(100, 10, bottomZoom.current)] : [100 - viewWidth, 100],
+    bottomZoom.current > 0 ? [0, geo(100, 10, bottomZoom.current)] : [phase.from, 100],
   )
-  const yMax = $derived(zoom.current > 0 || exiting ? interp(yMaxOf, phase.view) : yRange.current)
+  const yMax = $derived(zoom.current > 0 || exiting ? phase.yMax : yRange.current)
   const settled = $derived(
     zoom.current === zoom.target && !exiting && bottomZoom.current === bottomZoom.target && yRange.current === yRange.target,
   )
@@ -141,13 +154,17 @@
 
   // staggered motion: left piles move first, so the wave travels to the right
   const clamp01 = (v) => Math.max(0, Math.min(1, v))
-  const wave = (p, i) => cubicInOut(clamp01(p * 1.6 - (i / piles.length) * 0.6))
+  const wave = (p, i, n = piles.length) => cubicInOut(clamp01(p * 1.6 - (i / n) * 0.6))
   /** current height of pile `i`, all animations included */
   function barValue(d, i) {
-    if (shown > 0) {
-      // deeper zoom levels: start at the height of the pile they split (post-tax only)
-      return level.parentAverage + wave(phase.split, i) * (d.average - level.parentAverage)
+    if (phase.morph) {
+      // zoom levels: slot j goes from level a's j-th pile to level b's (post-tax only)
+      const { a, b, m } = phase.morph
+      const j = shown === 0 ? i - (piles.length - 10) : i
+      if (j < 0) return d.average // off-screen, left of the 10 slots
+      return lerp(slotsOf(a)[j].average, slotsOf(b)[j].average, wave(m, j, 10))
     }
+    if (shown > 0) return d.average
     const c = wave(concept.current, i)
     const target = d.pre + c * (d.average - d.pre)
     return wave(grow.current, i) * target
@@ -416,11 +433,11 @@
       <strong>{pileLabel(tip)}</strong>
       <span>≈&nbsp;{people(pilePeople(tip))} personnes</span>
       {#if shown === 0 && TAX_SCENES.includes(scene)}
-        <span>Avant impôts&nbsp;: {eur(tip.pre)} par an</span>
-        <span>Après impôts&nbsp;: {eur(tip.average)} par an</span>
+        <span>Avant impôts&nbsp;: {eur(tip.pre)} par mois</span>
+        <span>Après impôts&nbsp;: {eur(tip.average)} par mois</span>
         <span class="tip-delta">Différence&nbsp;: {tip.average >= tip.pre ? '+' : ''}{eur(tip.average - tip.pre)}</span>
       {:else}
-        <span>Moyenne&nbsp;: {eur(tip.average)} par an</span>
+        <span>Moyenne&nbsp;: {eur(tip.average)} par mois</span>
       {/if}
     </div>
   {/if}
@@ -430,7 +447,7 @@
     {#if scene === 'median'}
       <p class="result-lead">Revenu médian après impôts</p>
       <p class="result-number">{eur(hero.current)}</p>
-      <p class="result-lead">par adulte et par an, {year}</p>
+      <p class="result-lead">par adulte et par mois, {year}</p>
     {:else if zoomLevel > 0}
       <p class="result-lead">{topLabel({ from: levels[zoomLevel].from, to: 100 })}</p>
       <p class="result-number">≈&nbsp;{people(headcount.current)}</p>
@@ -454,7 +471,7 @@
     {:else if isBottom}
       <p class="result-lead">Les 10&nbsp;% les plus modestes (≈&nbsp;{people(headcount.current)} adultes)</p>
       <p class="result-number">{eur(lerp(tax.bottom10Average.pre, tax.bottom10Average.post, conceptNow))}</p>
-      <p class="result-lead">par an en moyenne, {afterTax} impôts et transferts</p>
+      <p class="result-lead">par mois en moyenne, {afterTax} impôts et transferts</p>
       <ul class="legend" class:visible={stacked && conceptNow > 0.05}>
         <li><i class="swatch gain"></i>reçu en plus (allocations, services publics)</li>
         {#if !isBottom}<li><i class="swatch loss"></i>prélevé (impôts, cotisations)</li>{/if}
@@ -465,7 +482,7 @@
   <!-- accessible data view: every bracket WID publishes -->
   <table class="sr-only">
     <caption>Revenu moyen par groupe d'adultes, Belgique {year}</caption>
-    <thead><tr><th>Groupe</th><th>Adultes</th><th>Avant impôts (EUR par an)</th><th>Après impôts (EUR par an)</th></tr></thead>
+    <thead><tr><th>Groupe</th><th>Adultes</th><th>Avant impôts (EUR par mois)</th><th>Après impôts (EUR par mois)</th></tr></thead>
     <tbody>
       {#each levels as L}
         {#each L.piles as d}

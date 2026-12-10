@@ -11,9 +11,13 @@ export const year = raw.years.findLast((_, i) => c.groups.all.average[i] != null
 const yi = raw.years.indexOf(year)
 const Y = String(year)
 
-export const mean = c.groups.all.average[yi]
-export const median = c.groups.d6.threshold[yi] // lower bound of p50p60 = p50 threshold
-export const top1Average = c.groups.top1.average[yi]
+// WID publishes yearly amounts; the story speaks in months, like a payslip.
+const monthly = (v) => (v == null ? v : v / 12)
+
+// all amounts below are EUR per adult per month
+export const mean = monthly(c.groups.all.average[yi])
+export const median = monthly(c.groups.d6.threshold[yi]) // lower bound of p50p60 = p50 threshold
+export const top1Average = monthly(c.groups.top1.average[yi])
 export const dataQuality = c.data_quality[yi]
 
 /** Adults (20+) in Belgium that year: the population WID's 992j distributions are computed over. */
@@ -29,8 +33,8 @@ const TAILS = [
   { from: 99.9, group: 'top01' },
   { from: 99.99, group: 'top001' },
 ]
-const fine = p.brackets.map((b, k) => ({ from: b.from, to: b.to, average: p[CONCEPT].average[Y][k] }))
-const tailPile = (t) => ({ from: t.from, to: 100, average: c.groups[t.group].average[yi], isTail: true })
+const fine = p.brackets.map((b, k) => ({ from: b.from, to: b.to, average: monthly(p[CONCEPT].average[Y][k]) }))
+const tailPile = (t) => ({ from: t.from, to: 100, average: monthly(c.groups[t.group].average[yi]), isTail: true })
 
 export const levels = [0, 99, 99.9, 99.99].map((from, L) => {
   const tail = TAILS[L] // undefined on the last level: its piles are all fine brackets
@@ -45,7 +49,7 @@ export const levels = [0, 99, 99.9, 99.99].map((from, L) => {
     people: Math.round((adults * width) / 100),
     peoplePerPile: Math.round((adults * (piles[0].to - piles[0].from)) / 100),
     // value the piles start from when this level opens: the pile it splits
-    parentAverage: L === 0 ? 0 : c.groups[TAILS[L - 1].group].average[yi],
+    parentAverage: L === 0 ? 0 : monthly(c.groups[TAILS[L - 1].group].average[yi]),
   }
 })
 
@@ -56,7 +60,9 @@ export const bars = levels[0].piles
 // Level-0 piles also carry their pre-tax average in `pre`, so the chart can morph between both.
 const cPre = raw.concepts.pretax
 levels[0].piles.forEach((d, k) => {
-  d.pre = d.isTail ? cPre.groups.top1.average[yi] : p.pretax.average[Y][p.brackets.findIndex((b) => b.from === d.from)]
+  d.pre = monthly(
+    d.isTail ? cPre.groups.top1.average[yi] : p.pretax.average[Y][p.brackets.findIndex((b) => b.from === d.from)],
+  )
 })
 
 const g = (concept, group, field) => raw.concepts[concept].groups[group][field][yi]
@@ -65,18 +71,18 @@ export const tax = {
   ratio: { pre: cPre.top10_bottom50_ratio[yi], post: c.top10_bottom50_ratio[yi] },
   bottom50Share: { pre: g('pretax', 'bottom50', 'share'), post: g('posttax', 'bottom50', 'share') },
   top10Share: { pre: g('pretax', 'top10', 'share'), post: g('posttax', 'top10', 'share') },
-  bottom10Average: { pre: g('pretax', 'd1', 'average'), post: g('posttax', 'd1', 'average') },
+  bottom10Average: { pre: monthly(g('pretax', 'd1', 'average')), post: monthly(g('posttax', 'd1', 'average')) },
   bottom10People: Math.round(adults * 0.1),
   // first pile (in % of adults) whose post-tax income is below its pre-tax income:
   // below it, people receive more than they pay; above it, they pay more than they receive
   breakEven: levels[0].piles.find((d) => d.average < d.pre).from,
-  meanPre: g('pretax', 'all', 'average'), // equal to the post-tax mean: redistribution moves money, it doesn't destroy it
+  meanPre: monthly(g('pretax', 'all', 'average')), // equal to the post-tax mean: redistribution moves money, it doesn't destroy it
 }
 
 /** Brackets with their lower thresholds, used to place an income on the 0–100 scale. */
-const ladder = p.brackets.map((b, k) => ({ ...b, threshold: p[CONCEPT].threshold[Y][k] }))
+const ladder = p.brackets.map((b, k) => ({ ...b, threshold: monthly(p[CONCEPT].threshold[Y][k]) }))
 
-/** Share (0–100) of adults with a lower post-tax income than `income` (EUR/year). */
+/** Share (0–100) of adults with a lower post-tax income than `income` (EUR/month). */
 export function rankOf(income) {
   if (income == null || !(income > 0)) return 0
   let k = -1

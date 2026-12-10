@@ -24,7 +24,8 @@
   const scene = $derived(scenes[step] ?? 'intro')
   let amount = $state(params.has('income') ? Number(params.get('income')) : null) // what the reader typed
   let period = $state(params.has('income') ? 'year' : 'month') // 'month' | 'year'
-  const income = $derived(amount > 0 ? (period === 'month' ? amount * 12 : amount) : null)
+  // the chart works in EUR per month
+  const income = $derived(amount > 0 ? (period === 'month' ? amount : amount / 12) : null)
 
   const pctFmt = (v) => `${Math.round(v * 100)} %`
   const lastPile = levels[3].piles.at(-1)
@@ -59,7 +60,7 @@
       {@render section(1, 'Répartition du revenu en Belgique')}
       <div class="card">
         <p>
-          En {year}, le revenu médian après impôts en Belgique était de <strong>{eur(median)}</strong> par adulte.
+          En {year}, le revenu médian après impôts en Belgique était de <strong>{eur(median)}</strong> par adulte et par mois.
         </p>
         <p>
           Cela veut dire que <strong>la moitié des adultes dispose de moins</strong> (en bleu) et l'autre moitié
@@ -83,7 +84,7 @@
     </div>
   </div>
 
-  <!-- zoom on the top: each step splits the last pile into 10 -->
+  <!-- zoom on the top: the same 10 piles, one level finer at each step -->
   <div class="step" class:active={step === S.zoom1}>
     <div class="card">
       <p>
@@ -103,7 +104,7 @@
       <p>
         Zoomons encore sur la dernière pile&nbsp;: les 0,1&nbsp;% les plus aisés, environ
         <strong>{people(levels[2].people)} adultes</strong>, disposent en moyenne de
-        <strong>{eur(levels[2].parentAverage)}</strong> par an après impôts.
+        <strong>{eur(levels[2].parentAverage)}</strong> par mois après impôts.
       </p>
       <p>Chaque pile représente maintenant environ {people(levels[2].peoplePerPile)} personnes.</p>
     </div>
@@ -118,7 +119,7 @@
       <p>
         La dernière pile, les 0,001&nbsp;% du sommet, ne compte qu'environ
         <strong>{people(levels[3].peoplePerPile)} personnes</strong>. Elles disposent en moyenne de
-        <strong>{eur(lastPile.average)}</strong> par an, soit {Math.round(lastPile.average / median)} fois le revenu
+        <strong>{eur(lastPile.average)}</strong> par mois, soit {Math.round(lastPile.average / median)} fois le revenu
         médian.
       </p>
       <p class="hint">
@@ -143,7 +144,7 @@
             <button type="button" role="radio" aria-checked={period === 'year'} class:on={period === 'year'} onclick={() => (period = 'year')}>par an</button>
           </div>
         </div>
-        {#if income}<p class="hint">Soit {eur(income)} par an.</p>{/if}
+        {#if income}<p class="hint">{period === 'month' ? `Soit ${eur(income * 12)} par an.` : `Soit ${eur(income)} par mois.`}</p>{/if}
       </div>
     </div>
   </div>
@@ -213,7 +214,7 @@
       </p>
       <p>
         Avant impôts et transferts, leur revenu moyen n'est que de <strong>{eur(tax.bottom10Average.pre)}</strong>
-        par an. Pour les plus pauvres d'entre eux, il est nul.
+        par mois. Pour les plus pauvres d'entre eux, il est nul.
       </p>
     </div>
   </div>
@@ -221,7 +222,7 @@
   <div class="step" class:active={step === S['bottom-post']}>
     <div class="card">
       <p>
-        Après redistribution, il atteint <strong>{eur(tax.bottom10Average.post)}</strong> par an, soit
+        Après redistribution, il atteint <strong>{eur(tax.bottom10Average.post)}</strong> par mois, soit
         {Math.round(tax.bottom10Average.post / tax.bottom10Average.pre)} fois plus.
       </p>
       <p>
