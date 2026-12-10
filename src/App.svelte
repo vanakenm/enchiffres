@@ -1,6 +1,7 @@
 <script>
   import Scrolly from './lib/Scrolly.svelte'
   import DistributionChart from './lib/DistributionChart.svelte'
+  import TopView from './lib/TopView.svelte'
   import { year, mean, median, top1Average, levels, tax } from './lib/data.js'
   import { eur, people, dec1 } from './lib/format.js'
 
@@ -8,7 +9,7 @@
   // inserted or reordered here without touching it. `S.median` etc. give each step's index.
   const scenes = [
     // Partie 1 · Répartition du revenu en Belgique
-    'median', 'mean', 'zoom1', 'zoom2', 'zoom3',
+    'median', 'mean', 'zoom1', 'zoom2', 'zoom3', 'zoom4',
     // Partie 2 · Où vous vous situez
     'input', 'result',
     // Partie 3 · Impôts et redistribution
@@ -26,6 +27,19 @@
   let period = $state(params.has('income') ? 'year' : 'month') // 'month' | 'year'
   // the chart works in EUR per month
   const income = $derived(amount > 0 ? (period === 'month' ? amount : amount / 12) : null)
+
+  // The zoom on the top is shown as people + coins (TopView) in place of the chart.
+  // dev only: ?zoom=chart brings back the zoom inside the chart, to compare.
+  const ZOOMS = { zoom1: 1, zoom2: 2, zoom3: 3, zoom4: 4 }
+  const zoomInChart = params.get('zoom') === 'chart'
+  const topLevel = $derived(zoomInChart ? 0 : (ZOOMS[scene] ?? 0))
+  let lastTopLevel = $state(1) // TopView keeps its last level while hidden
+  $effect(() => {
+    if (topLevel) lastTopLevel = topLevel
+  })
+  // while TopView shows, the chart stays on the full view behind it
+  // (the chart's own zoom stops at 0.01%: it shows zoom4 as zoom3)
+  const chartScene = $derived(topLevel ? 'mean' : scene === 'zoom4' ? 'zoom3' : scene)
 
   const pctFmt = (v) => `${Math.round(v * 100)} %`
   const lastPile = levels[3].piles.at(-1)
@@ -50,7 +64,12 @@
 <Scrolly bind:step enabled={pinned == null}>
   {#snippet graphic()}
     <div class="chart-area">
-      <DistributionChart {scene} {income} />
+      <div class="layer" class:hidden={topLevel > 0}>
+        <DistributionChart scene={chartScene} {income} />
+      </div>
+      <div class="layer" class:hidden={!topLevel}>
+        <TopView level={lastTopLevel} />
+      </div>
     </div>
   {/snippet}
 
@@ -84,17 +103,16 @@
     </div>
   </div>
 
-  <!-- zoom on the top: the same 10 piles, one level finer at each step -->
+  <!-- zoom on the top: people + coins (TopView) -->
   <div class="step" class:active={step === S.zoom1}>
     <div class="card">
       <p>
-        Zoomons sur cette dernière pile&nbsp;: les 1&nbsp;% les plus aisés, soit environ
+        Zoomons sur le sommet&nbsp;: les 1&nbsp;% les plus aisés, soit environ
         <strong>{people(levels[1].people)} adultes</strong>.
       </p>
       <p>
-        Découpée en 10, chaque pile représente 0,1&nbsp;% des adultes, environ {people(levels[1].peoplePerPile)}
-        personnes. Même entre eux, les écarts sont énormes&nbsp;: de {eur(levels[1].piles[0].average)} à
-        {eur(levels[1].piles.at(-1).average)} en moyenne.
+        Ils disposent en moyenne de <strong>{eur(levels[1].parentAverage)}</strong> par mois chacun, soit
+        {Math.round(levels[1].parentAverage / median)} fois le revenu médian.
       </p>
     </div>
   </div>
@@ -102,25 +120,34 @@
   <div class="step" class:active={step === S.zoom2}>
     <div class="card">
       <p>
-        Zoomons encore sur la dernière pile&nbsp;: les 0,1&nbsp;% les plus aisés, environ
-        <strong>{people(levels[2].people)} adultes</strong>, disposent en moyenne de
-        <strong>{eur(levels[2].parentAverage)}</strong> par mois après impôts.
+        Parmi eux, les 0,1&nbsp;% les plus aisés&nbsp;: environ <strong>{people(levels[2].people)} adultes</strong>,
+        qui disposent en moyenne de <strong>{eur(levels[2].parentAverage)}</strong> par mois après impôts.
       </p>
-      <p>Chaque pile représente maintenant environ {people(levels[2].peoplePerPile)} personnes.</p>
     </div>
   </div>
 
   <div class="step" class:active={step === S.zoom3}>
     <div class="card">
       <p>
-        Dernier zoom, le plus fin que publie le WID&nbsp;: les 0,01&nbsp;% les plus aisés, environ
+        Encore dix fois moins&nbsp;: les 0,01&nbsp;% les plus aisés, environ
         <strong>{people(levels[3].people)} adultes</strong>.
       </p>
       <p>
-        La dernière pile, les 0,001&nbsp;% du sommet, ne compte qu'environ
-        <strong>{people(levels[3].peoplePerPile)} personnes</strong>. Elles disposent en moyenne de
-        <strong>{eur(lastPile.average)}</strong> par mois, soit {Math.round(lastPile.average / median)} fois le revenu
-        médian.
+        Ils disposent en moyenne de <strong>{eur(levels[3].parentAverage)}</strong> par mois, soit
+        {Math.round(levels[3].parentAverage / median)} fois le revenu médian.
+      </p>
+    </div>
+  </div>
+
+  <div class="step" class:active={step === S.zoom4}>
+    <div class="card">
+      <p>
+        Dernier zoom, le plus fin que publie le WID&nbsp;: les 0,001&nbsp;% du sommet, environ
+        <strong>{people(levels[3].peoplePerPile)} personnes</strong>.
+      </p>
+      <p>
+        Elles disposent en moyenne de <strong>{eur(lastPile.average)}</strong> par mois, soit
+        {Math.round(lastPile.average / median)} fois le revenu médian.
       </p>
       <p class="hint">
         À ce niveau de détail, les montants sont des estimations du WID tirées de données fiscales&nbsp;: ce sont
@@ -283,6 +310,16 @@
   .chart-area {
     position: absolute;
     inset: 6vh 3vw 4vh calc(min(400px, 34vw) + 5vw);
+  }
+  /* chart and TopView share the area and crossfade */
+  .layer {
+    position: absolute;
+    inset: 0;
+    transition: opacity 700ms;
+  }
+  .layer.hidden {
+    opacity: 0;
+    pointer-events: none;
   }
 
   .step {
