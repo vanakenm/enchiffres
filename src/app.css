@@ -6,9 +6,6 @@
   --text-secondary: #666666;
   --series-1: #257de0; /* "earns less than you" */
   /* banknote piles (edge-on): paper body, light top edge, shadow line */
-  --bill: #cdc7b5;
-  --bill-edge: #a39c88;
-  --bill-shine: #ece8dc;
   --series-1-shine: #84b9f3;
   --series-1-edge: #1757ac;
   /* tax layers: what a pile receives (green) or loses (red) between pre- and post-tax.

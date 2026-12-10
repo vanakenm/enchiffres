@@ -63,7 +63,7 @@
         </p>
         <p>
           Cela veut dire que <strong>la moitié des adultes dispose de moins</strong> (en bleu) et l'autre moitié
-          de plus. Chaque pile de billets représente 1&nbsp;% des adultes, rangés du revenu le plus faible au plus
+          de plus. Chaque pile de pièces représente 1&nbsp;% des adultes, rangés du revenu le plus faible au plus
           élevé.
         </p>
       </div>

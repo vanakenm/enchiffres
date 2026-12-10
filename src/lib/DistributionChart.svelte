@@ -57,10 +57,27 @@
   // geometrically, so each zoom feels like the same dive.
   const ZOOM_PART = 0.55
   const zoom = new Tween(0, { duration: (a, b) => 2600 * Math.abs(b - a), easing: linear })
+  // Leaving the deep zoom for the full chart (e.g. on to part 2) is one move, not the dive
+  // played backwards: draw the full-chart piles at once and zoom out from where the view is.
+  const exit = new Tween(1, { duration: 2400, easing: cubicInOut })
+  let exitFrom = $state(0)
+  const exiting = $derived(exit.current < 1)
   $effect(() => {
-    zoom.target = ZOOM_LEVEL[scene] ?? 0
+    const target = ZOOM_LEVEL[scene] ?? 0
+    untrack(() => {
+      if (target === 0 && zoom.current > 1) {
+        exitFrom = phase.view
+        zoom.set(0, { duration: 0 })
+        exit.set(0, { duration: 0 })
+        exit.target = 1
+      } else {
+        if (target > 0) exit.set(1, { duration: 0 }) // scrolled back in: cancel the exit
+        zoom.target = target
+      }
+    })
   })
   const phase = $derived.by(() => {
+    if (exiting) return { shown: 0, view: exitFrom * (1 - exit.current), split: 1 }
     const z = zoom.current
     const k = Math.min(Math.floor(z), levels.length - 1)
     const u = z - k
@@ -87,9 +104,9 @@
   const domain = $derived(
     bottomZoom.current > 0 ? [0, geo(100, 10, bottomZoom.current)] : [100 - viewWidth, 100],
   )
-  const yMax = $derived(zoom.current > 0 ? interp(yMaxOf, phase.view) : yRange.current)
+  const yMax = $derived(zoom.current > 0 || exiting ? interp(yMaxOf, phase.view) : yRange.current)
   const settled = $derived(
-    zoom.current === zoom.target && bottomZoom.current === bottomZoom.target && yRange.current === yRange.target,
+    zoom.current === zoom.target && !exiting && bottomZoom.current === bottomZoom.target && yRange.current === yRange.target,
   )
 
   const x = $derived(scaleLinear().domain(domain).range([0, iw]))
@@ -138,22 +155,30 @@
   const lerp = (a, b, t) => a + (b - a) * t
   const conceptNow = $derived(cubicInOut(concept.current))
 
-  // ---- bill piles ---------------------------------------------------------
-  // Each pile is a stack of banknotes seen edge-on. Height stays exact: only the last
-  // bill is cut. Each bill is nudged sideways a little (deterministic) for a hand-stacked look.
-  const pitch = $derived(Math.max(4, Math.min(8, ih / 90))) // thickness of one bill, px
+  // ---- coin piles ---------------------------------------------------------
+  // Each pile is a stack of coins seen from the side, shaded as a cylinder, with the face of
+  // the top coin showing. Height stays exact: only the last coin is cut (the face sits on the
+  // exact value). Each coin is nudged sideways a little (deterministic) for a hand-stacked look.
+  const pitch = $derived(Math.max(5, Math.min(9, ih / 75))) // thickness of one coin, px
+  // side: dark edge → highlight → body → dark edge, across the pile; face: top of the last coin
+  const COIN = {
+    base: { side: ['#9a6f16', '#f4d77f', '#e2b443', '#87600f'], face: '#f6dd8f', rim: '#b0841f' },
+    filled: { side: ['#134a91', '#9cc8f6', '#257de0', '#0f3f7c'], face: '#b5d6f8', rim: '#1757ac' },
+    gain: { side: ['#004d0c', '#6fcb7d', '#008a17', '#00420a'], face: '#9fdcaa', rim: '#005c0f' },
+    loss: { side: ['#9c2223', '#f8a7a8', '#ec4647', '#86191a'], face: '#fac0c0', rim: '#b02a2b' },
+  }
   const nudge = (i, j) => {
     const s = Math.sin(i * 12.9898 + j * 78.233) * 43758.5453
     return (s - Math.floor(s)) * 2 - 1
   }
   const f = (v) => Math.round(v * 10) / 10
 
-  /** part of a pile of bills between x0 and x1, from value `lo` up to value `hi` */
+  /** part of a pile of coins between x0 and x1, from value `lo` up to value `hi` */
   function pileSegment(i, x0, x1, lo, hi, amp) {
     const yBot = y(Math.min(lo, yMax))
     const yTop = y(Math.min(hi, yMax))
     if (yBot - yTop < 0.5) return ''
-    // bills are counted from the baseline, so a segment starting mid-bill keeps that bill's nudge
+    // coins are counted from the baseline, so a segment starting mid-coin keeps that coin's nudge
     const j0 = Math.max(0, Math.floor((ih - yBot) / pitch + 1e-6))
     const j1 = Math.ceil((ih - yTop) / pitch - 1e-6)
     let up = '', down = ''
@@ -180,6 +205,21 @@
     if (kind === 'loss') return v < pre ? [v, pre] : null
     if (kind === 'outline') return [0, Math.max(pre, v)]
     return null
+  }
+
+  /** face of the top coin of a layer, when that layer is the top of its pile */
+  function coinCap(i, d, kind) {
+    if (!visibleX(d)) return null
+    const range = layer(d, i, kind)
+    const outline = layer(d, i, 'outline')
+    if (!range || range[1] < outline[1] - 1e-6) return null
+    const yTop = y(Math.min(range[1], yMax))
+    if (ih - yTop < 0.5) return null
+    const gap = pileGap(d)
+    const w = x(d.to) - x(d.from) - gap
+    const j = Math.max(0, Math.ceil((ih - yTop) / pitch - 1e-6) - 1)
+    const cx = (x(d.from) + x(d.to)) / 2 + nudge(i, j) * gap * 0.35
+    return { cx, cy: yTop, rx: w / 2, ry: Math.min(pitch * 0.45, w * 0.2) }
   }
 
   const visibleX = (d) => x(d.to) > -10 && x(d.from) < iw + 10
@@ -226,14 +266,20 @@
 <div class="chart" bind:clientWidth={width} bind:clientHeight={height}>
   <svg {width} {height} role="img" aria-label="Revenu par adulte en Belgique en {year}, par centile">
     <defs>
-      <!-- one bill, edge-on: light top edge, paper body, shadow underneath. Tiles from the baseline. -->
-      {#each ['base', 'filled', 'gain', 'loss'] as kind}
-        <pattern id="bills-{kind}" class={kind} patternUnits="userSpaceOnUse" width="4" height={pitch} y={ih}>
-          <rect class="body" width="4" height={pitch} />
-          <rect class="shine" width="4" height={Math.min(1, pitch * 0.18)} />
-          <rect class="edge" y={pitch - 1} width="4" height="1" />
-        </pattern>
+      <!-- coin side, shaded across each pile like a cylinder -->
+      {#each Object.entries(COIN) as [kind, c]}
+        <linearGradient id="coin-{kind}" x1="0" x2="1" y1="0" y2="0">
+          <stop offset="0" stop-color={c.side[0]} />
+          <stop offset="0.32" stop-color={c.side[1]} />
+          <stop offset="0.6" stop-color={c.side[2]} />
+          <stop offset="1" stop-color={c.side[3]} />
+        </linearGradient>
       {/each}
+      <!-- seams between coins: light top edge, dark line underneath. Tiles from the baseline. -->
+      <pattern id="coin-seams" patternUnits="userSpaceOnUse" width="4" height={pitch} y={ih}>
+        <rect width="4" height="0.7" fill="rgb(255 255 255 / 0.35)" />
+        <rect y={pitch - 0.9} width="4" height="0.9" fill="rgb(0 0 0 / 0.3)" />
+      </pattern>
       <clipPath id="plot-clip">
         <rect x="-2" y={-m.top} width={iw + 4} height={ih + m.top} />
       </clipPath>
@@ -252,9 +298,24 @@
 
       <!-- piles: paper base; blue copy clipped to where the fill stops; green/red tax layers -->
       {#snippet barSet(kind)}
-        <g fill="url(#bills-{kind})">
+        <g>
           {#each piles as d, i}
-            <path d={barPath(i, d, kind)} />
+            {@const p = barPath(i, d, kind)}
+            {@const cap = p ? coinCap(i, d, kind) : null}
+            {#if p}
+              <path d={p} fill="url(#coin-{kind})" />
+              <path d={p} fill="url(#coin-seams)" />
+            {/if}
+            {#if cap}
+              <ellipse
+                cx={cap.cx}
+                cy={cap.cy}
+                rx={cap.rx}
+                ry={cap.ry}
+                fill={COIN[kind].face}
+                stroke={COIN[kind].rim}
+                stroke-width="0.6" />
+            {/if}
           {/each}
         </g>
       {/snippet}
@@ -426,13 +487,6 @@
     overflow: visible;
   }
 
-  /* bills: body / shine (top edge) / edge (shadow) per kind */
-  .base .body { fill: var(--bill); }
-  .base .shine { fill: var(--bill-shine); }
-  .base .edge { fill: var(--bill-edge); }
-  .filled .body { fill: var(--series-1); }
-  .filled .shine { fill: var(--series-1-shine); }
-  .filled .edge { fill: var(--series-1-edge); }
   .bar-hover {
     fill: none;
     stroke: var(--text-primary);
@@ -488,12 +542,6 @@
     stroke: var(--surface-1);
     stroke-width: 4px;
   }
-  .gain .body { fill: var(--gain); }
-  .gain .shine { fill: var(--gain-shine); }
-  .gain .edge { fill: var(--gain-edge); }
-  .loss .body { fill: var(--loss); }
-  .loss .shine { fill: var(--loss-shine); }
-  .loss .edge { fill: var(--loss-edge); }
   .break-even line {
     stroke: var(--text-primary);
     stroke-width: 1.5;
