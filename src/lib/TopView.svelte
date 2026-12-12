@@ -10,6 +10,9 @@
   import { cubicInOut } from 'svelte/easing'
   import { levels, median } from './data.js'
   import { eur, people, share } from './format.js'
+  import { t } from '../i18n/index.js'
+
+  const c = t.inequalities.chart
 
   let { level = 1 } = $props() // 1: top 1%, 2: top 0.1%, 3: top 0.01%, 4: top 0.001%
 
@@ -66,10 +69,10 @@
     ctx.globalAlpha = 0.55 + 0.45 * Math.max(0, Math.min(1, (cell - 2.5) / 4))
     ctx.beginPath()
     for (let r = 0; r < count; r++) {
-      for (let c = 0; c < count; c++) {
+      for (let col = 0; col < count; col++) {
         // fill the view row by row from the bottom; the top row is the partial one
-        if (r * Math.round(s) + c >= Math.round(n) || c >= COLS) continue
-        const x = side - (c + 1) * cell
+        if (r * Math.round(s) + col >= Math.round(n) || col >= COLS) continue
+        const x = side - (col + 1) * cell
         const y = side - (r + 1) * cell
         if (x < -cell || y < -cell) continue
         if (cell < 7) {
@@ -98,7 +101,7 @@
       ctx.strokeStyle = '#257de0'
       ctx.lineWidth = 2.5
       ctx.strokeRect(side - nextSide - 1.25, side - nextSide - 1.25, nextSide, nextSide)
-      const label = `les ${share(100 - groups[level + 1].from)} % les plus aisés`
+      const label = c.topInline(share(100 - groups[level + 1].from))
       ctx.font = '600 13px system-ui, sans-serif'
       ctx.textAlign = 'right'
       ctx.lineWidth = 4
@@ -137,18 +140,18 @@
 </script>
 
 <div class="top-view" bind:clientHeight={viewH}>
-  <p class="lead">Les {share(100 - groupOf(level).from)}&nbsp;% les plus aisés</p>
+  <p class="lead">{c.top(share(100 - groupOf(level).from))}</p>
   <div class="cols">
     <div class="col" bind:clientWidth={colW}>
       <p class="num">≈&nbsp;{people(headcount.current)}</p>
-      <p class="lead">adultes, un par silhouette</p>
+      <p class="lead">{c.onePerFigure}</p>
       <div class="figure" style:height="{side}px">
         <canvas bind:this={canvas} style:width="{side}px" style:height="{side}px" aria-hidden="true"></canvas>
       </div>
     </div>
     <div class="col">
       <p class="num">{eur(average.current)}</p>
-      <p class="lead">par mois en moyenne, chacun</p>
+      <p class="lead">{c.averageEach}</p>
       <!-- same height as the square, so both figures share a baseline -->
       <div class="figure" style:height="{side}px" bind:clientWidth={pileW} bind:clientHeight={pileH}>
         <svg width={pileW} height={pileH} aria-hidden="true">
@@ -161,9 +164,9 @@
             </linearGradient>
           </defs>
           {#each [[medCoins, coinW * 0.7], [mainCoins, coinW]] as [pile, w]}
-            {#each pile as c}
-              <rect x={c.x} y={c.y} width={w} height={c.h} fill="url(#tv-coin)" />
-              <rect x={c.x} y={c.y + c.h - 1} width={w} height="1" fill="rgb(0 0 0 / 0.3)" />
+            {#each pile as coin}
+              <rect x={coin.x} y={coin.y} width={w} height={coin.h} fill="url(#tv-coin)" />
+              <rect x={coin.x} y={coin.y + coin.h - 1} width={w} height="1" fill="rgb(0 0 0 / 0.3)" />
             {/each}
             {#if pile.length}
               {@const top = pile.at(-1)}
@@ -177,7 +180,7 @@
                 stroke-width="0.8" />
             {/if}
           {/each}
-          <text x={medX} y={pileH - medH - 14} text-anchor="middle">Médiane</text>
+          <text x={medX} y={pileH - medH - 14} text-anchor="middle">{t.common.median}</text>
           <text x={medX} y={pileH - medH - 14} dy="1.2em" text-anchor="middle" class="sub">{eur(median)}</text>
           <line x1="0" x2={pileW} y1={pileH} y2={pileH} class="base" />
         </svg>
@@ -185,8 +188,12 @@
     </div>
   </div>
   <p class="sr-only">
-    Les {share(100 - groupOf(level).from)} % les plus aisés : environ {people(groupOf(level).people)} adultes, avec en
-    moyenne {eur(groupOf(level).average)} par mois chacun, contre {eur(median)} pour le revenu médian.
+    {c.topSummary({
+      share: share(100 - groupOf(level).from),
+      people: people(groupOf(level).people),
+      average: eur(groupOf(level).average),
+      median: eur(median),
+    })}
   </p>
 </div>
 

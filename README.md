@@ -6,8 +6,18 @@ Static site (Vite + Svelte 5), deployed on Netlify.
 |---|---|
 | `/` | `index.html` + `src/home.css`: home page, plain HTML |
 | `/inequalities/` | `inequalities/index.html` → `src/main.js` → `src/App.svelte`: income scrollytelling |
+| `/expenditure/` | `expenditure/index.html` → `src/expenditure/`: federal spending |
+| `/nl/…`, `/en/…` | the same pages in Dutch and English: `nl/`, `en/` |
 
-Add a page: create `<slug>/index.html` and add it to `build.rollupOptions.input` in `vite.config.js`.
+Add a page: create `<slug>/index.html`, `nl/<slug>/index.html` and `en/<slug>/index.html`, and add the slug to
+`PAGES` in `vite.config.js`.
+
+## Languages
+
+French is the original. The texts are in `src/i18n/fr.js`; `nl.js` and `en.js` have the same structure and are
+translated automatically, which the translated pages say at the top (`common.notice`). When a French text changes,
+update the two others. The language comes from `<html lang>`; number formats per language are in `src/lib/format.js`.
+The home page is plain HTML: edit `index.html`, `nl/index.html` and `en/index.html`.
 
 ## Develop
 

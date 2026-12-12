@@ -1,0 +1,41 @@
+/* Language switch, shared by the home pages (plain HTML) and LangBar.svelte. */
+.langbar {
+  position: absolute;
+  top: 1rem;
+  left: 1.5rem; /* the notice wraps on narrow phones */
+  right: max(1.5rem, 4vw);
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.4rem 1rem;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.langbar p {
+  margin: 0;
+  line-height: 1.25;
+  text-align: right;
+}
+
+.langbar nav {
+  display: flex;
+  gap: 0.2rem;
+}
+
+.langbar a {
+  padding: 0.25rem 0.45rem;
+  border-radius: 4px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.langbar a:hover {
+  text-decoration: underline;
+}
+
+.langbar a[aria-current] {
+  background: var(--text-primary);
+  color: var(--surface-1);
+  font-weight: 600;
+}

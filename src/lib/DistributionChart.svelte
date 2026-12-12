@@ -23,7 +23,11 @@
   import { cubicInOut, cubicOut, linear } from 'svelte/easing'
   import { scaleLinear } from 'd3-scale'
   import { levels, adults, mean, median, year, rankOf, tax } from './data.js'
-  import { eur, money, pct, share, people, dec1 } from './format.js'
+  import { eur, money, pct, share, people, dec1, PCT } from './format.js'
+  import { t } from '../i18n/index.js'
+
+  const c = t.inequalities.chart
+  const { colon, mean: meanLabel, median: medianLabel } = t.common
 
   let { scene = 'intro', income = null } = $props()
 
@@ -253,8 +257,8 @@
   }
 
   // ---- labels ---------------------------------------------------------------
-  const topLabel = (d) => `Les ${share(d.to - d.from)} % les plus aisés`
-  const pileLabel = (d) => (d.isTail ? topLabel(d) : `De ${share(d.from)} à ${share(d.to)} % des adultes`)
+  const topLabel = (d) => c.top(share(d.to - d.from))
+  const pileLabel = (d) => (d.isTail ? topLabel(d) : c.range(share(d.from), share(d.to)))
   const pilePeople = (d) => Math.round((adults * (d.to - d.from)) / 100)
   const lastW = $derived(x(last.to) - x(last.from))
   const lastValue = $derived(barValue(last, piles.length - 1))
@@ -272,27 +276,27 @@
   // the marker sits where the blue fill stops: the median, or the reader
   const marker = $derived(
     scene === 'median'
-      ? { rank: 50, value: median, label: 'Médiane' }
+      ? { rank: 50, value: median, label: medianLabel }
       : scene === 'result' && hasIncome
-        ? { rank, value: income, label: 'Vous' }
+        ? { rank, value: income, label: c.you }
         : null,
   )
   const markerOpacity = $derived(marker ? clamp01((fill.current / Math.max(marker.rank, 0.01) - 0.85) / 0.15) : 0)
   const zoomLevel = $derived(ZOOM_LEVEL[scene] ?? 0)
   const panelVisible = $derived(!['intro', 'mean', 'input'].includes(scene))
-  const afterTax = $derived(PRE_TAX.includes(scene) ? 'avant' : 'après')
+  const afterTax = $derived(!PRE_TAX.includes(scene))
 </script>
 
 <div class="chart" bind:clientWidth={width} bind:clientHeight={height}>
-  <svg {width} {height} role="img" aria-label="Revenu par adulte en Belgique en {year}, par centile">
+  <svg {width} {height} role="img" aria-label={c.aria(year)}>
     <defs>
       <!-- coin side, shaded across each pile like a cylinder -->
-      {#each Object.entries(COIN) as [kind, c]}
+      {#each Object.entries(COIN) as [kind, coin]}
         <linearGradient id="coin-{kind}" x1="0" x2="1" y1="0" y2="0">
-          <stop offset="0" stop-color={c.side[0]} />
-          <stop offset="0.32" stop-color={c.side[1]} />
-          <stop offset="0.6" stop-color={c.side[2]} />
-          <stop offset="1" stop-color={c.side[3]} />
+          <stop offset="0" stop-color={coin.side[0]} />
+          <stop offset="0.32" stop-color={coin.side[1]} />
+          <stop offset="0.6" stop-color={coin.side[2]} />
+          <stop offset="1" stop-color={coin.side[3]} />
         </linearGradient>
       {/each}
       <!-- seams between coins: light top edge, dark line underneath. Tiles from the baseline. -->
@@ -310,9 +314,9 @@
     <g transform="translate({m.left},{m.top})">
       <!-- y grid -->
       <g class="axis" class:visible={scene !== 'intro'}>
-        {#each yTicks as t (t)}
-          <line x1="0" x2={iw} y1={y(t)} y2={y(t)} class="grid" />
-          <text x="-8" y={y(t)} dy="0.32em" text-anchor="end">{money(t)}</text>
+        {#each yTicks as tick (tick)}
+          <line x1="0" x2={iw} y1={y(tick)} y2={y(tick)} class="grid" />
+          <text x="-8" y={y(tick)} dy="0.32em" text-anchor="end">{money(tick)}</text>
         {/each}
       </g>
 
@@ -356,10 +360,10 @@
       <g class="break-even" class:visible={scene === 'posttax' && settled}>
         <line x1={x(tax.breakEven)} x2={x(tax.breakEven)} y1={ih} y2={y(yMax * 0.52)} />
         <text x={x(tax.breakEven) - 8} y={y(yMax * 0.5)} text-anchor="end">
-          <tspan>← reçoivent plus</tspan><tspan x={x(tax.breakEven) - 8} dy="1.3em">qu'ils ne paient</tspan>
+          <tspan>{c.receiveMore[0]}</tspan><tspan x={x(tax.breakEven) - 8} dy="1.3em">{c.receiveMore[1]}</tspan>
         </text>
         <text x={x(tax.breakEven) + 8} y={y(yMax * 0.5)}>
-          <tspan>paient plus →</tspan><tspan x={x(tax.breakEven) + 8} dy="1.3em">qu'ils ne reçoivent</tspan>
+          <tspan>{c.payMore[0]}</tspan><tspan x={x(tax.breakEven) + 8} dy="1.3em">{c.payMore[1]}</tspan>
         </text>
       </g>
 
@@ -378,8 +382,8 @@
 
       <!-- median: name the two halves -->
       <g class="halves" class:visible={scene === 'median'}>
-        <text x={x(25)} y={y(yMax * 0.5)} text-anchor="middle">La moitié a moins</text>
-        <text x={x(75)} y={y(yMax * 0.5)} text-anchor="middle">La moitié a plus</text>
+        <text x={x(25)} y={y(yMax * 0.5)} text-anchor="middle">{c.halfLess}</text>
+        <text x={x(75)} y={y(yMax * 0.5)} text-anchor="middle">{c.halfMore}</text>
       </g>
 
       <!-- overflowing last pile: break mark + its real value -->
@@ -389,13 +393,13 @@
         transform="translate({x(last.to)},{y(yMax)})"
       >
         <path class="break" d="M{-lastW - 2},10 l{lastW + 4},-6 M{-lastW - 2},15 l{lastW + 4},-6" />
-        <text y="-10" text-anchor="end">{topLabel(last)}&nbsp;: {#if stacked}{eur(last.pre)}&nbsp;→&nbsp;{/if}{eur(lastValue)} ↑</text>
+        <text y="-10" text-anchor="end">{topLabel(last)}{colon}{#if stacked}{eur(last.pre)}&nbsp;→&nbsp;{/if}{eur(lastValue)} ↑</text>
       </g>
 
       <!-- mean line (whole-population views only): the same before and after taxes -->
       <g class="mean" class:visible={['mean', 'input', 'result', 'pretax', 'posttax'].includes(scene) && shown === 0 && settled}>
         <line x1="0" x2={iw} y1={y(mean)} y2={y(mean)} />
-        <text x="4" y={y(mean)} dy="-6">Moyenne&nbsp;: {eur(mean)}</text>
+        <text x="4" y={y(mean)} dy="-6">{meanLabel}{colon}{eur(mean)}</text>
       </g>
 
       <!-- marker where the fill stops (median or reader) -->
@@ -411,11 +415,11 @@
       <!-- x axis -->
       <g class="axis visible" transform="translate(0,{ih})">
         <line x1="0" x2={iw} class="baseline" />
-        {#each xTicks as t (t)}
-          <text x={x(t)} y="20" text-anchor="middle">{share(t)}&nbsp;%</text>
+        {#each xTicks as tick (tick)}
+          <text x={x(tick)} y="20" text-anchor="middle">{share(tick)}{PCT}</text>
         {/each}
         <text class="axis-title" x={iw / 2} y="44" text-anchor="middle">
-          Adultes classés du revenu le plus faible au plus élevé →
+          {c.axis}
         </text>
       </g>
 
@@ -434,13 +438,13 @@
     {@const left = m.left + x((tip.from + tip.to) / 2)}
     <div class="tooltip" style:left="{left}px" style:top="{m.top + y(Math.min(barValue(tip, hovered), yMax))}px" class:flip={left > width * 0.7}>
       <strong>{pileLabel(tip)}</strong>
-      <span>≈&nbsp;{people(pilePeople(tip))} personnes</span>
+      <span>≈&nbsp;{people(pilePeople(tip))} {c.persons}</span>
       {#if shown === 0 && TAX_SCENES.includes(scene)}
-        <span>Avant impôts&nbsp;: {eur(tip.pre)} par mois</span>
-        <span>Après impôts&nbsp;: {eur(tip.average)} par mois</span>
-        <span class="tip-delta">Différence&nbsp;: {tip.average >= tip.pre ? '+' : ''}{eur(tip.average - tip.pre)}</span>
+        <span>{c.before}{colon}{eur(tip.pre)} {c.perMonth}</span>
+        <span>{c.after}{colon}{eur(tip.average)} {c.perMonth}</span>
+        <span class="tip-delta">{c.difference}{colon}{tip.average >= tip.pre ? '+' : ''}{eur(tip.average - tip.pre)}</span>
       {:else}
-        <span>Moyenne&nbsp;: {eur(tip.average)} par mois</span>
+        <span>{meanLabel}{colon}{eur(tip.average)} {c.perMonth}</span>
       {/if}
     </div>
   {/if}
@@ -448,61 +452,64 @@
   <!-- headline panel, top-left: one big number per scene -->
   <div class="result" class:visible={panelVisible} aria-live="polite">
     {#if scene === 'median'}
-      <p class="result-lead">Revenu médian après impôts</p>
+      <p class="result-lead">{c.medianLead}</p>
       <p class="result-number">{eur(hero.current)}</p>
-      <p class="result-lead">par adulte et par mois, {year}</p>
+      <p class="result-lead">{c.medianUnit(year)}</p>
     {:else if zoomLevel > 0}
       <p class="result-lead">{topLabel({ from: levels[zoomLevel].from, to: 100 })}</p>
       <div class="figures">
         <div>
           <p class="result-number">≈&nbsp;{people(headcount.current)}</p>
-          <p class="result-lead">adultes</p>
+          <p class="result-lead">{c.adults}</p>
         </div>
         <div>
           <p class="result-number">{eur(groupAverage.current)}</p>
-          <p class="result-lead">par mois en moyenne, chacun</p>
+          <p class="result-lead">{c.averageEach}</p>
         </div>
       </div>
-      <p class="result-note">Chaque pile ≈&nbsp;{people(levels[zoomLevel].peoplePerPile)}&nbsp;personnes</p>
+      <p class="result-note">{c.eachPile(people(levels[zoomLevel].peoplePerPile))}</p>
     {:else if scene === 'result'}
       {#if hasIncome}
-        <p class="result-lead">Votre revenu est supérieur à celui de</p>
-        <p class="result-number">{pct(fill.current)}&nbsp;%</p>
-        <p class="result-lead">des adultes en Belgique</p>
+        <p class="result-lead">{c.resultLead}</p>
+        <p class="result-number">{pct(fill.current)}{PCT}</p>
+        <p class="result-lead">{c.resultUnit}</p>
       {:else}
-        <p class="result-lead">Indiquez votre revenu à l'étape précédente pour voir où vous vous situez.</p>
+        <p class="result-lead">{c.resultEmpty}</p>
       {/if}
     {:else if scene === 'pretax' || scene === 'posttax'}
-      <p class="result-lead">Les 10&nbsp;% les plus aisés disposent de</p>
+      <p class="result-lead">{c.ratioLead}</p>
       <p class="result-number">{dec1(lerp(tax.ratio.pre, tax.ratio.post, conceptNow))}&nbsp;×</p>
-      <p class="result-lead">plus que les 50&nbsp;% les plus modestes, {afterTax} impôts</p>
+      <p class="result-lead">{c.ratioUnit(afterTax)}</p>
       <ul class="legend" class:visible={stacked && conceptNow > 0.05}>
-        <li><i class="swatch gain"></i>reçu en plus (allocations, services publics)</li>
-        {#if !isBottom}<li><i class="swatch loss"></i>prélevé (impôts, cotisations)</li>{/if}
+        <li><i class="swatch gain"></i>{c.received}</li>
+        {#if !isBottom}<li><i class="swatch loss"></i>{c.taken}</li>{/if}
       </ul>
     {:else if isBottom}
-      <p class="result-lead">Les 10&nbsp;% les plus modestes (≈&nbsp;{people(headcount.current)} adultes)</p>
+      <p class="result-lead">{c.bottomLead(people(headcount.current))}</p>
       <p class="result-number">{eur(lerp(tax.bottom10Average.pre, tax.bottom10Average.post, conceptNow))}</p>
-      <p class="result-lead">par mois en moyenne, {afterTax} impôts et transferts</p>
+      <p class="result-lead">{c.bottomUnit(afterTax)}</p>
       <ul class="legend" class:visible={stacked && conceptNow > 0.05}>
-        <li><i class="swatch gain"></i>reçu en plus (allocations, services publics)</li>
-        {#if !isBottom}<li><i class="swatch loss"></i>prélevé (impôts, cotisations)</li>{/if}
+        <li><i class="swatch gain"></i>{c.received}</li>
+        {#if !isBottom}<li><i class="swatch loss"></i>{c.taken}</li>{/if}
       </ul>
     {/if}
   </div>
 
-  <!-- accessible data view: every bracket WID publishes -->
-  <table class="sr-only">
-    <caption>Revenu moyen par groupe d'adultes, Belgique {year}</caption>
-    <thead><tr><th>Groupe</th><th>Adultes</th><th>Avant impôts (EUR par mois)</th><th>Après impôts (EUR par mois)</th></tr></thead>
-    <tbody>
-      {#each levels as L}
-        {#each L.piles as d}
-          <tr><td>{pileLabel(d)}</td><td>{pilePeople(d)}</td><td>{d.pre == null ? '' : Math.round(d.pre)}</td><td>{Math.round(d.average)}</td></tr>
+  <!-- accessible data view: every bracket WID publishes.
+       Hidden through a wrapper: a table ignores width: 1px and would widen the page. -->
+  <div class="sr-only">
+    <table>
+      <caption>{c.table.caption(year)}</caption>
+      <thead><tr>{#each c.table.head as h}<th>{h}</th>{/each}</tr></thead>
+      <tbody>
+        {#each levels as L}
+          {#each L.piles as d}
+            <tr><td>{pileLabel(d)}</td><td>{pilePeople(d)}</td><td>{d.pre == null ? '' : Math.round(d.pre)}</td><td>{Math.round(d.average)}</td></tr>
+          {/each}
         {/each}
-      {/each}
-    </tbody>
-  </table>
+      </tbody>
+    </table>
+  </div>
 </div>
 
 <style>

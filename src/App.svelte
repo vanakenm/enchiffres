@@ -3,7 +3,11 @@
   import DistributionChart from './lib/DistributionChart.svelte'
   import TopView from './lib/TopView.svelte'
   import { year, mean, median, top1Average, levels, tax } from './lib/data.js'
-  import { eur, people, dec1 } from './lib/format.js'
+  import { eur, people, dec1, percent } from './lib/format.js'
+  import LangBar from './lib/LangBar.svelte'
+  import { t, url } from './i18n/index.js'
+
+  const c = t.inequalities
 
   // One scene per scroll step, in order. The chart only knows scene names, so steps can be
   // inserted or reordered here without touching it. `S.median` etc. give each step's index.
@@ -41,25 +45,62 @@
   // (the chart's own zoom stops at 0.01%: it shows zoom4 as zoom3)
   const chartScene = $derived(topLevel ? 'mean' : scene === 'zoom4' ? 'zoom3' : scene)
 
-  const pctFmt = (v) => `${Math.round(v * 100)} %`
-  const lastPile = levels[3].piles.at(-1)
+  // formatted values for the texts of each scene (src/i18n)
+  const zoomValues = (people_, average) => ({
+    people: people(people_),
+    average: eur(average),
+    times: Math.round(average / median),
+  })
+  const values = {
+    median: { year, median: eur(median) },
+    mean: { mean: eur(mean), top1: eur(top1Average) },
+    zoom1: zoomValues(levels[1].people, levels[1].parentAverage),
+    zoom2: zoomValues(levels[2].people, levels[2].parentAverage),
+    zoom3: zoomValues(levels[3].people, levels[3].parentAverage),
+    zoom4: zoomValues(levels[3].peoplePerPile, levels[3].piles.at(-1).average),
+    pretax: { ratioPre: dec1(tax.ratio.pre) },
+    posttax: {
+      bottom50Pre: percent(tax.bottom50Share.pre),
+      bottom50Post: percent(tax.bottom50Share.post),
+      top10Pre: percent(tax.top10Share.pre),
+      top10Post: percent(tax.top10Share.post),
+      breakEven: percent(tax.breakEven / 100),
+      mean: eur(mean),
+    },
+    'bottom-pre': { people: people(tax.bottom10People), pre: eur(tax.bottom10Average.pre) },
+    'bottom-post': {
+      post: eur(tax.bottom10Average.post),
+      times: Math.round(tax.bottom10Average.post / tax.bottom10Average.pre),
+    },
+  }
 </script>
 
 {#if pinned == null}
 <header class="intro">
-  <a class="home" href="/" aria-label="enchiffres.be, accueil"><img src="/logo.svg" alt="" width="45" height="30" /></a>
-  <p class="kicker">Belgique · inégalités de revenus</p>
-  <h1>Où vous situez-vous&nbsp;?</h1>
-  <p class="dek">Comment le revenu se répartit entre les adultes en Belgique, et où se situe le vôtre.</p>
-  <p class="scroll-hint" aria-hidden="true">Faites défiler ↓</p>
+  <LangBar />
+  <a class="home" href={url('/')} aria-label={t.common.home}><img src="/logo.svg" alt="" width="45" height="30" /></a>
+  <p class="kicker">{c.kicker}</p>
+  <h1>{c.title}</h1>
+  <p class="dek">{c.dek}</p>
+  <p class="scroll-hint" aria-hidden="true">{c.scroll}</p>
 </header>
 {/if}
 
-{#snippet section(n, title)}
+{#snippet section(n)}
   <header class="section">
-    <p class="part">Partie {n}</p>
-    <h2>{title}</h2>
+    <p class="part">{c.part(n)}</p>
+    <h2>{c.parts[n - 1]}</h2>
   </header>
+{/snippet}
+
+<!-- the text of one scene; `text` picks another text than the scene's own -->
+{#snippet card(id, text = id)}
+  <div class="card">
+    {#each c.scenes[text](values[id]) as html}
+      <p>{@html html}</p>
+    {/each}
+    {#if c.hints[id]}<p class="hint">{c.hints[id]}</p>{/if}
+  </div>
 {/snippet}
 
 <Scrolly bind:step enabled={pinned == null}>
@@ -77,201 +118,80 @@
   <!-- ============ Partie 1 · Répartition du revenu en Belgique ============ -->
   <div class="step" class:active={step === S.median}>
     <div class="stack">
-      {@render section(1, 'Répartition du revenu en Belgique')}
-      <div class="card">
-        <p>
-          En {year}, le revenu médian après impôts en Belgique était de <strong>{eur(median)}</strong> par adulte et par mois.
-        </p>
-        <p>
-          Cela veut dire que <strong>la moitié des adultes dispose de moins</strong> (en bleu) et l'autre moitié
-          de plus. Chaque pile de pièces représente 1&nbsp;% des adultes, rangés du revenu le plus faible au plus
-          élevé.
-        </p>
-      </div>
+      {@render section(1)}
+      {@render card('median')}
     </div>
   </div>
 
   <div class="step" class:active={step === S.mean}>
-    <div class="card">
-      <p>
-        Le revenu <em>moyen</em> est plus élevé&nbsp;: <strong>{eur(mean)}</strong>. Les plus hauts revenus tirent
-        la moyenne vers le haut, alors que la médiane ne bouge pas.
-      </p>
-      <p>
-        Les 1&nbsp;% les plus aisés disposent en moyenne de <strong>{eur(top1Average)}</strong>&nbsp;: leur pile
-        ne tient pas dans le graphique.
-      </p>
-    </div>
+    {@render card('mean')}
   </div>
 
   <!-- zoom on the top: people + coins (TopView) -->
   <div class="step" class:active={step === S.zoom1}>
-    <div class="card">
-      <p>
-        Zoomons sur le sommet&nbsp;: les 1&nbsp;% les plus aisés, soit environ
-        <strong>{people(levels[1].people)} adultes</strong>.
-      </p>
-      <p>
-        Ils disposent en moyenne de <strong>{eur(levels[1].parentAverage)}</strong> par mois chacun, soit
-        {Math.round(levels[1].parentAverage / median)} fois le revenu médian.
-      </p>
-    </div>
+    {@render card('zoom1')}
   </div>
 
   <div class="step" class:active={step === S.zoom2}>
-    <div class="card">
-      <p>
-        Parmi eux, les 0,1&nbsp;% les plus aisés&nbsp;: environ <strong>{people(levels[2].people)} adultes</strong>,
-        qui disposent en moyenne de <strong>{eur(levels[2].parentAverage)}</strong> par mois après impôts.
-      </p>
-    </div>
+    {@render card('zoom2')}
   </div>
 
   <div class="step" class:active={step === S.zoom3}>
-    <div class="card">
-      <p>
-        Encore dix fois moins&nbsp;: les 0,01&nbsp;% les plus aisés, environ
-        <strong>{people(levels[3].people)} adultes</strong>.
-      </p>
-      <p>
-        Ils disposent en moyenne de <strong>{eur(levels[3].parentAverage)}</strong> par mois, soit
-        {Math.round(levels[3].parentAverage / median)} fois le revenu médian.
-      </p>
-    </div>
+    {@render card('zoom3')}
   </div>
 
   <div class="step" class:active={step === S.zoom4}>
-    <div class="card">
-      <p>
-        Dernier zoom, le plus fin que publie le WID&nbsp;: les 0,001&nbsp;% du sommet, environ
-        <strong>{people(levels[3].peoplePerPile)} personnes</strong>.
-      </p>
-      <p>
-        Elles disposent en moyenne de <strong>{eur(lastPile.average)}</strong> par mois, soit
-        {Math.round(lastPile.average / median)} fois le revenu médian.
-      </p>
-      <p class="hint">
-        À ce niveau de détail, les montants sont des estimations du WID tirées de données fiscales&nbsp;: ce sont
-        des ordres de grandeur.
-      </p>
-    </div>
+    {@render card('zoom4')}
   </div>
 
   <!-- ============ Partie 2 · Où vous vous situez ============ -->
   <div class="step" class:active={step === S.input}>
     <div class="stack">
-      {@render section(2, 'Où vous vous situez')}
+      {@render section(2)}
       <div class="card">
-        <label for="income"><strong>Quel est votre revenu net&nbsp;?</strong></label>
-        <p class="hint">Après impôts et cotisations sociales, allocations comprises. Rien ne quitte votre navigateur.</p>
+        <label for="income"><strong>{c.form.label}</strong></label>
+        <p class="hint">{c.form.hint}</p>
         <div class="income-input">
-          <input id="income" type="number" min="0" step="100" inputmode="numeric" placeholder="ex. 2500" bind:value={amount} />
+          <input id="income" type="number" min="0" step="100" inputmode="numeric" placeholder={c.form.placeholder} bind:value={amount} />
           <span class="unit">€</span>
-          <div class="toggle" role="radiogroup" aria-label="Période">
-            <button type="button" role="radio" aria-checked={period === 'month'} class:on={period === 'month'} onclick={() => (period = 'month')}>par mois</button>
-            <button type="button" role="radio" aria-checked={period === 'year'} class:on={period === 'year'} onclick={() => (period = 'year')}>par an</button>
+          <div class="toggle" role="radiogroup" aria-label={c.form.period}>
+            <button type="button" role="radio" aria-checked={period === 'month'} class:on={period === 'month'} onclick={() => (period = 'month')}>{c.form.month}</button>
+            <button type="button" role="radio" aria-checked={period === 'year'} class:on={period === 'year'} onclick={() => (period = 'year')}>{c.form.year}</button>
           </div>
         </div>
-        {#if income}<p class="hint">{period === 'month' ? `Soit ${eur(income * 12)} par an.` : `Soit ${eur(income)} par mois.`}</p>{/if}
+        {#if income}<p class="hint">{period === 'month' ? c.form.asYear(eur(income * 12)) : c.form.asMonth(eur(income))}</p>{/if}
       </div>
     </div>
   </div>
 
   <div class="step" class:active={step === S.result}>
-    <div class="card">
-      {#if income}
-        <p>Chaque pile bleue représente 1&nbsp;% des adultes en Belgique qui disposent de moins que vous, après impôts et transferts.</p>
-      {:else}
-        <p>Remontez pour indiquer votre revenu et voir où vous vous situez.</p>
-      {/if}
-      <p class="hint">
-        Le revenu après impôts du WID compte aussi les services publics (soins de santé, enseignement…) comme un
-        revenu pour chacun&nbsp;: il est donc plus élevé qu'un salaire net. Votre position est une approximation,
-        probablement sous-estimée.
-      </p>
-    </div>
+    {@render card('result', income ? 'result' : 'resultEmpty')}
   </div>
 
   <!-- ============ Partie 3 · Impôts et redistribution ============ -->
   <div class="step" class:active={step === S.pretax}>
     <div class="stack">
-      {@render section(3, 'Impôts et redistribution')}
-      <div class="card">
-        <p>
-          Jusqu'ici, nous avons regardé le revenu <em>après</em> impôts. Voici la même répartition
-          <strong>avant impôts et transferts</strong>&nbsp;: les salaires et les revenus du capital, tels que l'économie
-          les distribue.
-        </p>
-        <p>
-          Les 10&nbsp;% les plus aisés y disposent en moyenne de <strong>{dec1(tax.ratio.pre)} fois plus</strong>
-          que les 50&nbsp;% les plus modestes. Tout à gauche, les plus pauvres n'ont pratiquement aucun revenu.
-        </p>
-      </div>
+      {@render section(3)}
+      {@render card('pretax')}
     </div>
   </div>
 
   <div class="step" class:active={step === S.posttax}>
-    <div class="card">
-      <p>
-        Les impôts et les cotisations sociales prélèvent une partie des revenus. L'État les redistribue sous forme
-        d'allocations et de services publics (soins de santé, enseignement…).
-      </p>
-      <p>
-        Résultat&nbsp;: la part des 50&nbsp;% les plus modestes passe de {pctFmt(tax.bottom50Share.pre)} à
-        <strong>{pctFmt(tax.bottom50Share.post)}</strong> du revenu total, celle des 10&nbsp;% les plus aisés de
-        {pctFmt(tax.top10Share.pre)} à <strong>{pctFmt(tax.top10Share.post)}</strong>. L'écart entre les deux
-        groupes est divisé par deux.
-      </p>
-      <p>
-        En vert, ce que chaque pile reçoit en plus de son revenu avant impôts&nbsp;; en rouge, ce qui lui est
-        prélevé. Jusqu'à environ <strong>{Math.round(tax.breakEven)}&nbsp;%</strong> des adultes, on reçoit plus
-        qu'on ne paie. Au-delà, on paie plus qu'on ne reçoit.
-      </p>
-      <p>
-        La moyenne, elle, ne bouge pas ({eur(mean)})&nbsp;: l'argent change de mains, il ne disparaît pas.
-      </p>
-      <p class="hint">Dans ces données, les pensions et les allocations de chômage sont déjà comptées avant impôts.</p>
-    </div>
+    {@render card('posttax')}
   </div>
 
   <div class="step" class:active={step === S['bottom-pre']}>
-    <div class="card">
-      <p>
-        Zoomons sur les <strong>10&nbsp;% les plus modestes</strong>, environ {people(tax.bottom10People)} adultes.
-        Chaque pile représente encore 1&nbsp;% des adultes.
-      </p>
-      <p>
-        Avant impôts et transferts, leur revenu moyen n'est que de <strong>{eur(tax.bottom10Average.pre)}</strong>
-        par mois. Pour les plus pauvres d'entre eux, il est nul.
-      </p>
-    </div>
+    {@render card('bottom-pre')}
   </div>
 
   <div class="step" class:active={step === S['bottom-post']}>
-    <div class="card">
-      <p>
-        Après redistribution, il atteint <strong>{eur(tax.bottom10Average.post)}</strong> par mois, soit
-        {Math.round(tax.bottom10Average.post / tax.bottom10Average.pre)} fois plus.
-      </p>
-      <p>
-        En vert, ce que la redistribution leur apporte&nbsp;: pour ce groupe, l'essentiel du revenu vient des
-        allocations et des services publics.
-      </p>
-      <p class="hint">
-        Les services publics sont comptés comme un revenu pour chacun&nbsp;: ce n'est pas de l'argent qui arrive
-        sur un compte en banque.
-      </p>
-    </div>
+    {@render card('bottom-post')}
   </div>
 </Scrolly>
 
 <footer class="outro">
-  <p><a class="home-link" href="/"><img src="/logo.svg" alt="" width="27" height="18" /> ← enchiffres.be</a></p>
-  <p>
-    Source&nbsp;: World Inequality Database (wid.world), revenu national par adulte avant impôts et après tous les
-    impôts et transferts en espèces et en nature (revenu partagé à parts égales au sein du couple), {year}.
-    Montants en euros constants de 2025.
-  </p>
+  <p><a class="home-link" href={url('/')}><img src="/logo.svg" alt="" width="27" height="18" /> ← enchiffres.be</a></p>
+  <p>{c.source({ year })}</p>
 </footer>
 
 <style>

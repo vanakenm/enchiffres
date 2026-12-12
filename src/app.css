@@ -5,6 +5,14 @@
   --text-primary: #191919;
   --text-secondary: #666666;
   --series-1: #257de0; /* "earns less than you" */
+  --series-2: #f47230; /* budget: communities and regions */
+  --series-3: #00b894; /* budget: debt interest */
+  --series-7: #6a4ce2; /* budget: regions (map) */
+  --series-5: #ee7fac; /* social security: health care */
+  --series-4: #f2a600; /* budget: economy, mobility, research */
+  --series-8: #ec4647; /* budget: security and justice */
+  --eu-blue: #003399; /* the European flag: identity colour, white text */
+  --neutral: #a3a3a3; /* budget: running the state (catch-all) */
   /* banknote piles (edge-on): paper body, light top edge, shadow line */
   --series-1-shine: #84b9f3;
   --series-1-edge: #1757ac;
